@@ -716,7 +716,7 @@ const fit=()=>{document.documentElement.style.setProperty('--vh',innerHeight+'px
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){const[a,b,c,d]=(Array.isArray(r)?r:[r,r,r,r]).map(v=>Math.max(0,Math.min(v,w/2,h/2)));this.moveTo(x+a,y);this.lineTo(x+w-b,y);this.arcTo(x+w,y,x+w,y+b,b);this.lineTo(x+w,y+h-c);this.arcTo(x+w,y+h,x+w-c,y+h,c);this.lineTo(x+d,y+h);this.arcTo(x,y+h,x,y+h-d,d);this.lineTo(x,y+a);this.arcTo(x,y,x+a,y,a);this.closePath()};
 // sound
 let ac,out,mus,filt,trk,trkF,track=null,src=null,loading=false,beat=0,next=0;
-const setVol=()=>{if(!ac)return;const t=ac.currentTime;if(endG)endG.gain.setTargetAtTime(music?1.5:0,t,.15);if(trk)trk.gain.setTargetAtTime(music?.3:0,t,.15);out.gain.setTargetAtTime((mute?0:(vol/100)**2*2.6),t,.03);mus.gain.setTargetAtTime(music?1:0,t,.15)};
+const setVol=()=>{if(!ac)return;const t=ac.currentTime;if(endG)endG.gain.setTargetAtTime(music?1.15:0,t,.15);if(trk)trk.gain.setTargetAtTime(music?.3:0,t,.15);out.gain.setTargetAtTime((mute?0:(vol/100)**2*2.6),t,.03);mus.gain.setTargetAtTime(music?1:0,t,.15)};
 const wake=()=>{try{
   if(!ac){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=0;out.connect(ac.destination);mus=ac.createGain();mus.gain.value=0;
     filt=ac.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1500;mus.connect(filt);filt.connect(out);
@@ -732,9 +732,15 @@ const note=(m,t,d,v,type)=>{const o=ac.createOscillator(),g=ac.createGain();o.ty
 const loadTrack=()=>{if(track||loading||!ac)return;loading=true;fetch('music/end-game.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const p=ac.decodeAudioData(b,ok,no);p?.catch?.(no)})).then(b=>{track=b;loading=false}).catch(()=>{loading='failed'})};
 const stopTrack=()=>{if(!src)return;const o=src;src=null;trk.gain.setTargetAtTime(0,ac.currentTime,.35);setTimeout(()=>{try{o.stop()}catch(e){}setVol()},1500)};
 let endBuf=null,endLoad=false,endS=null,endT=0,endG=null;
-const loadEnding=()=>{if(endBuf||endLoad||!ac)return;endLoad=true;fetch('music/outro-song.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const p=ac.decodeAudioData(b,ok,no);p?.catch?.(no)})).then(b=>{endBuf=b}).catch(()=>{setTimeout(()=>{endLoad=false},3000)})};
+// the pyramid coming down: a recorded crash that starts with the scene, and dips the song for a second when it breaks
+let colBuf=null,colLoad=false,colS=null,endC=null;
+const endBus=()=>{if(!endC){endC=ac.createDynamicsCompressor();endC.threshold.value=-5;endC.knee.value=4;endC.ratio.value=16;endC.attack.value=.002;endC.release.value=.12;endC.connect(out)}return endC};
+const loadCrash=()=>{if(colBuf||colLoad||!ac)return;colLoad=true;fetch('music/collapse.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const p=ac.decodeAudioData(b,ok,no);p?.catch?.(no)})).then(b=>{colBuf=b}).catch(()=>{setTimeout(()=>{colLoad=false},3000)})};
+const playCrash=()=>{if(colS||!colBuf||!fx||!ac||ac.state!=='running')return;const at=ct/60,g=ac.createGain(),x=ac.createBufferSource();g.gain.value=1;x.buffer=colBuf;x.connect(g).connect(endBus());x.start(0,at);colS=[x,g]};
+const stopCrash=()=>{if(!colS)return;const[x,g]=colS;colS=null;g.gain.setTargetAtTime(0,ac.currentTime,.12);setTimeout(()=>{try{x.stop()}catch(e){}},700)};
+const loadEnding=()=>{loadCrash();if(endBuf||endLoad||!ac)return;endLoad=true;fetch('music/outro-song.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>{const p=ac.decodeAudioData(b,ok,no);p?.catch?.(no)})).then(b=>{endBuf=b}).catch(()=>{setTimeout(()=>{endLoad=false},3000)})};
 const stopEnding=()=>{if(!endS)return;const o=endS,g=endG;endS=null;endG=null;g.gain.cancelScheduledValues(0);g.gain.setTargetAtTime(0,ac.currentTime,.25);setTimeout(()=>{o.forEach(x=>{try{x.stop()}catch(e){}});g.disconnect()},1300)};
-const playEnding=()=>{if(endS||!endBuf)return;const now=ac.currentTime+.03,at=ct/60;endT=now-at;endG=ac.createGain();endG.gain.value=music?1.5:0;endG.connect(out);endS=[];const one=(t0,off)=>{const x=ac.createBufferSource(),g=ac.createGain(),late=Math.max(0,now-endT-t0);if(off+late>=endBuf.duration)return;x.buffer=endBuf;g.gain.setValueAtTime(0,Math.max(now,endT+t0));g.gain.linearRampToValueAtTime(1,Math.max(now,endT+t0)+.008);x.connect(g).connect(endG);x.start(Math.max(now,endT+t0),off+late);endS.push(x)};one(0,0)};
+const playEnding=()=>{if(endS||!endBuf)return;const now=ac.currentTime+.03,at=ct/60;endT=now-at;endG=ac.createGain();endG.gain.value=music?1.15:0;endG.connect(endBus());endS=[];const one=(t0,off)=>{const x=ac.createBufferSource(),g=ac.createGain(),late=Math.max(0,now-endT-t0);if(off+late>=endBuf.duration)return;x.buffer=endBuf;g.gain.setValueAtTime(0,Math.max(now,endT+t0));g.gain.linearRampToValueAtTime(1,Math.max(now,endT+t0)+.008);x.connect(g).connect(endG);x.start(Math.max(now,endT+t0),off+late);endS.push(x)};one(0,0)};
 const playTrack=()=>{if(!src){src=ac.createBufferSource();src.buffer=track;src.loop=true;src.loopStart=62.75;src.loopEnd=track.duration-.5;src.connect(trkF);src.start(0,.35);setVol()}trkF.frequency.setTargetAtTime(F.flip?650:20000,ac.currentTime,.1);next=ac.currentTime+.1};
 const play=()=>{
   if(!ac||ac.state!=='running')return;
@@ -943,18 +949,20 @@ const CREDITS=[['big','THE LAST SQUARE','mid','آخر مربع','r end','THE END
 // 30 seconds in all: 6 of destruction, then the names
 const BOOM=360,HOLD=95,ROLL=1195,LAST=150;
 let ct=0,px0=0,py0=0,bricks=[];
-const startCine=()=>{state='cine';ct=0;px0=F.p.x;py0=F.p.y;beaten=true;save();document.body.classList.add('cine');$('fl').hidden=true;$('skp').hidden=false;held.l=held.r=0;stopTrack();loadEnding();
+const startCine=()=>{state='cine';ct=0;colS=null;px0=F.p.x;py0=F.p.y;beaten=true;save();document.body.classList.add('cine');$('fl').hidden=true;$('skp').hidden=false;held.l=held.r=0;stopTrack();loadEnding();
   bricks=[];for(let r=0;r<8;r++)for(let c=0;c<=r;c++){const y=80+r*22,x=452+(c-r/2)*25,n=(r*7+c*13)%10/10;bricks.push({x,y,d:r*4+n*12,vx:(c-r/2)*.32+(n-.5)*1.6,vy:-1.6-n*2.4,a:n-.5,g:FY-9-((r*5+c*3)%4)*9*(1-Math.min(1,Math.abs(x-452)/130))})}
   $('roll').innerHTML=CREDITS.map(b=>b?'<div>'+b.map((t,i)=>i%2?b[i-1]==='logo'?`<img class="logo" src="${t}" alt="" width="200" height="200">`:`<p class="${b[i-1]}">${t.replace(/&/g,'&amp;')}</p>`:'').join('')+'</div>':'<div></div>').join('')};
-const theEnd=()=>{title('GAME OVER','خدت حق كل الدواير في '+Math.floor(F.t/3600)+':'+String(Math.floor(F.t/60)%60).padStart(2,'0')+' دقيقة. مرات الموت: '+deaths,'START');theme(true)};
+const theEnd=()=>{stopCrash();title('GAME OVER','خدت حق كل الدواير في '+Math.floor(F.t/3600)+':'+String(Math.floor(F.t/60)%60).padStart(2,'0')+' دقيقة. مرات الموت: '+deaths,'START');theme(true)};
 const NIGHT=hex('#0c0710 #1b1026 #33203a #6b3a45 #a8623f #e59a52 #fff3cf');
 const cineRamp=()=>{if(ct<BOOM-60)return RAMP[2];const k=Math.min(1,(ct-BOOM+60)/110);return NIGHT.map((c,i)=>c.map((v,j)=>Math.round(RAMP[2][i][j]*(1-k)+v*k)))};
 const cineTick=()=>{
   ct++;
+  if(ct<200)playCrash();
+  if(colS&&music&&endG&&(ct===203||ct===262))endG.gain.setTargetAtTime(ct===203?.62:1.15,ac.currentTime,ct===203?.02:.25);
   if(ct<BOOM){
-    if(ct===2){tone(60,1200,.5,'sawtooth',.06)}
-    if(ct>30&&ct<215&&ct%13===0){dust(380+Math.random()*130,90+Math.random()*150,16);shake=9;tone(140+Math.random()*60,30,.4,'sawtooth',.09)}
-    if(ct===205){for(let i=0;i<5;i++)dust(410+i*22,110+i*26,26);shake=40;tone(90,20,1.4,'sawtooth',.16);tone(300,30,1,'triangle',.16)}
+    if(ct===2&&!colS){tone(60,1200,.5,'sawtooth',.06)}
+    if(ct>30&&ct<215&&ct%13===0){dust(380+Math.random()*130,90+Math.random()*150,16);shake=9;if(!colS)tone(140+Math.random()*60,30,.4,'sawtooth',.09)}
+    if(ct===205){for(let i=0;i<5;i++)dust(410+i*22,110+i*26,26);shake=40;if(!colS){tone(90,20,1.4,'sawtooth',.16);tone(300,30,1,'triangle',.16)}}
     if(ct>220&&ct<290&&ct%6===0)dust(360+Math.random()*150,FY-6,6);
     if(ct===300)SFX.open();
     return}
